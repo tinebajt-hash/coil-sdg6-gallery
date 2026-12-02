@@ -159,55 +159,7 @@
       </div>
       <div id="poll-results" class="poll-results" role="status"></div>
     </section>
-<!DOCTYPE html>
-<html lang="sl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flappy Ribica — Izogibaj se smetem!</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: radial-gradient(circle at 50% 30%, #063b5c 0%, #021a2b 70%);
-    font-family: "Segoe UI", Arial, sans-serif;
-    color: #eaf7ff;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    min-height: 100vh; gap: 14px; user-select: none; -webkit-user-select: none; touch-action: manipulation;
-  }
-  h1 { font-size: clamp(22px, 4vw, 34px); letter-spacing: 1px; text-shadow: 0 2px 10px rgba(0, 200, 255, .4); }
-  h1 span { color: #ffb74d; }
-  #wrap { position: relative; }
-  canvas {
-    display: block; border-radius: 16px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 3px rgba(120, 220, 255, .25);
-    cursor: pointer; max-width: 92vw; height: auto;
-  }
-  #hud {
-    position: absolute; top: 12px; left: 14px; right: 14px;
-    display: flex; justify-content: space-between; font-size: 18px; font-weight: 700;
-    text-shadow: 0 2px 6px rgba(0,0,0,.7); pointer-events: none;
-  }
-  #hud .badge { background: rgba(2, 26, 43, .55); padding: 4px 12px; border-radius: 999px; backdrop-filter: blur(3px); }
-  #recycleBadge { color: #7CFC9B; }
-  #overlay {
-    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 12px; background: rgba(2, 20, 35, .72); border-radius: 16px; backdrop-filter: blur(4px); text-align: center; padding: 20px;
-  }
-  #overlay.hidden { display: none; }
-  #overlay h2 { font-size: clamp(26px, 5vw, 42px); color: #7fdcff; }
-  #overlay p  { max-width: 420px; line-height: 1.5; color: #cfe9f7; }
-  #overlay .big { font-size: 20px; color: #ffb74d; font-weight: 700; }
-  button {
-    font: inherit; font-weight: 700; font-size: 18px; padding: 12px 34px; border: none; border-radius: 999px;
-    cursor: pointer; color: #04263c; background: linear-gradient(180deg, #8be9ff, #4cc3f0);
-    box-shadow: 0 6px 18px rgba(76, 195, 240, .45); transition: transform .12s ease;
-  }
-  button:hover { transform: translateY(-2px) scale(1.03); }
-  button:active { transform: translateY(1px) scale(.98); }
-  footer { font-size: 13px; color: #7fa8c4; text-align: center; max-width: 560px; line-height: 1.5; }
-</style>
-</head>
-<body>
+
 
     <!-- ============ VIDEO (Dijak A + Dijak B) ============ -->
     <section id="video" class="section section-video">

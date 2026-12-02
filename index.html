@@ -159,7 +159,201 @@
       </div>
       <div id="poll-results" class="poll-results" role="status"></div>
     </section>
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy Ribica — Izogibaj se smetem!</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: radial-gradient(circle at 50% 30%, #063b5c 0%, #021a2b 70%);
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #eaf7ff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; gap: 14px; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  h1 { font-size: clamp(22px, 4vw, 34px); letter-spacing: 1px; text-shadow: 0 2px 10px rgba(0, 200, 255, .4); }
+  h1 span { color: #ffb74d; }
+  #wrap { position: relative; }
+  canvas {
+    display: block; border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .6), 0 0 0 3px rgba(120, 220, 255, .25);
+    cursor: pointer; max-width: 92vw; height: auto;
+  }
+  #hud {
+    position: absolute; top: 12px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; font-size: 18px; font-weight: 700;
+    text-shadow: 0 2px 6px rgba(0,0,0,.7); pointer-events: none;
+  }
+  #hud .badge { background: rgba(2, 26, 43, .55); padding: 4px 12px; border-radius: 999px; backdrop-filter: blur(3px); }
+  #recycleBadge { color: #7CFC9B; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; background: rgba(2, 20, 35, .72); border-radius: 16px; backdrop-filter: blur(4px); text-align: center; padding: 20px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: clamp(26px, 5vw, 42px); color: #7fdcff; }
+  #overlay p  { max-width: 420px; line-height: 1.5; color: #cfe9f7; }
+  #overlay .big { font-size: 20px; color: #ffb74d; font-weight: 700; }
+  button {
+    font: inherit; font-weight: 700; font-size: 18px; padding: 12px 34px; border: none; border-radius: 999px;
+    cursor: pointer; color: #04263c; background: linear-gradient(180deg, #8be9ff, #4cc3f0);
+    box-shadow: 0 6px 18px rgba(76, 195, 240, .45); transition: transform .12s ease;
+  }
+  button:hover { transform: translateY(-2px) scale(1.03); }
+  button:active { transform: translateY(1px) scale(.98); }
+  footer { font-size: 13px; color: #7fa8c4; text-align: center; max-width: 560px; line-height: 1.5; }
+</style>
+</head>
+<body>
 
+<h1>🐟 Flappy <span>Ribica</span> 🗑️</h1>
+
+<div id="wrap">
+  <canvas id="game" width="480" height="640"></canvas>
+  <div id="hud">
+    <div class="badge">Točke: <span id="score">0</span></div>
+    <div class="badge" id="recycleBadge">♻️ Reciklirano: <span id="recycled">0</span></div>
+    <div class="badge">Rekord: <span id="best">0</span></div>
+  </div>
+  <div id="overlay">
+    <h2 id="ovTitle">Flappy Ribica</h2>
+    <p id="ovText">
+      Ocean je poln smeti! Plavaj skozi vrzeli med stožci odpadkov.
+      Klikni / se dotakni / pritisni <b>preslednico</b> za plavanje navzgor.
+      Ulovi sijoče <b>♻️ reciklanžne zabojnike</b> za dodatne točke!
+    </p>
+    <p class="big" id="ovScore"></p>
+    <button id="startBtn">Začni plavati</button>
+  </div>
+</div>
+
+<footer>Igra v slogu Flappy Bird z sporočilom: plastično onesnaževanje škoduje morskim bitjem. SDG 14 🌊</footer>
+
+<script>
+"use strict";
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+const recEl = document.getElementById("recycled");
+const overlay = document.getElementById("overlay");
+const ovTitle = document.getElementById("ovTitle");
+const ovText = document.getElementById("ovText");
+const ovScore = document.getElementById("ovScore");
+const startBtn = document.getElementById("startBtn");
+
+const GRAVITY = 0.42, FLAP = -7.2, PIPE_W = 74, GAP = 175, SPACING = 250;
+const SPEED_START = 2.6, SPEED_MAX = 4.6, BIN_CHANCE = 0.45;
+
+let state = "menu", frames = 0, score = 0, recycled = 0;
+let best = +(localStorage.getItem("flappyFishBest") || 0);
+let speed = SPEED_START;
+bestEl.textContent = best;
+
+const fish = { x: 110, y: H/2, vy: 0, r: 16, tilt: 0 };
+let pipes = [], bubbles = [], particles = [], bgWeeds = [];
+for (let i = 0; i < 7; i++)
+  bgWeeds.push({ x: Math.random()*W, h: 60+Math.random()*120, w: 8+Math.random()*10, s: 0.3+Math.random()*0.5 });
+
+const TRASH_KINDS = ["bottle", "can", "bag", "box"];
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawTrashItem(kind,x,y,ang,size){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.scale(size/40,size/40);
+  if(kind==="bottle"){ctx.fillStyle="rgba(200,235,255,0.85)";roundRect(-8,-22,16,40,7);ctx.fill();ctx.fillStyle="#3aa9e8";ctx.fillRect(-4,-28,8,7);ctx.fillStyle="rgba(58,169,232,0.5)";ctx.fillRect(-8,2,16,10);}
+  else if(kind==="can"){ctx.fillStyle="#d9534f";roundRect(-10,-16,20,32,5);ctx.fill();ctx.fillStyle="#f4c7c5";ctx.fillRect(-10,-6,20,6);ctx.fillStyle="#bfbfbf";ctx.beginPath();ctx.ellipse(0,-16,10,3.5,0,0,Math.PI*2);ctx.fill();}
+  else if(kind==="bag"){ctx.fillStyle="rgba(235,235,240,0.9)";ctx.beginPath();ctx.moveTo(-14,12);ctx.quadraticCurveTo(-18,-8,-8,-12);ctx.quadraticCurveTo(-4,-20,2,-12);ctx.quadraticCurveTo(12,-16,14,-4);ctx.quadraticCurveTo(18,10,6,14);ctx.quadraticCurveTo(-8,16,-14,12);ctx.fill();ctx.strokeStyle="rgba(150,150,165,0.9)";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-6,-10);ctx.lineTo(-2,10);ctx.moveTo(6,-10);ctx.lineTo(3,10);ctx.stroke();}
+  else{ctx.fillStyle="#b98a53";ctx.fillRect(-15,-12,30,24);ctx.fillStyle="#96703f";ctx.fillRect(-15,-12,30,5);ctx.strokeStyle="#7c5a30";ctx.lineWidth=2;ctx.strokeRect(-15,-12,30,24);ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(0,12);ctx.stroke();}
+  ctx.restore();
+}
+function drawTrashColumn(p,isTop){
+  const colH=isTop?p.gapY:H-(p.gapY+GAP), cy0=isTop?0:p.gapY+GAP;
+  if(colH<=0)return;
+  ctx.fillStyle="rgba(30, 45, 55, 0.85)";roundRect(p.x,cy0,PIPE_W,colH,10);ctx.fill();
+  ctx.save();ctx.clip();ctx.strokeStyle="rgba(120,160,180,0.25)";ctx.lineWidth=1;
+  for(let gy=cy0%14;gy<cy0+colH;gy+=14){ctx.beginPath();ctx.moveTo(p.x,gy);ctx.lineTo(p.x+PIPE_W,gy);ctx.stroke();}
+  let seed=Math.floor(p.x0*7.3)+(isTop?101:977);
+  const rnd=()=>{seed=(seed*16807)%2147483647;return(seed&0xffff)/0xffff;};
+  const n=Math.max(2,Math.floor(colH/46));
+  for(let i=0;i<n;i++){const tx=p.x+12+rnd()*(PIPE_W-24),ty=cy0+16+rnd()*(colH-26);drawTrashItem(TRASH_KINDS[Math.floor(rnd()*TRASH_KINDS.length)],tx,ty,(rnd()-0.5)*0.9,26+rnd()*14);}
+  ctx.restore();
+  ctx.strokeStyle="rgba(160, 220, 250, 0.35)";ctx.lineWidth=2;roundRect(p.x,cy0,PIPE_W,colH,10);ctx.stroke();
+}
+function drawBin(bin){
+  if(bin.taken)return;
+  const bob=Math.sin(frames*0.12+bin.px)*4,x=bin.x,y=bin.y+bob,s=15;
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle="rgba(124,252,155,0.18)";ctx.beginPath();ctx.arc(0,0,s+8+Math.sin(frames*0.1)*2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#2e9e57";roundRect(-s,-s,s*2,s*2,4);ctx.fill();
+  ctx.fillStyle="#27874b";ctx.fillRect(-s,-s,s*2,5);
+  ctx.strokeStyle="#eafff0";ctx.lineWidth=2.4;ctx.lineCap="round";
+  for(let i=0;i<3;i++){ctx.save();ctx.rotate(i*Math.PI*2/3+frames*0.02);ctx.beginPath();ctx.arc(0,0,7,-0.4,1.4);ctx.stroke();ctx.beginPath();ctx.moveTo(6.1,-4.4);ctx.lineTo(9.6,-1.2);ctx.lineTo(4.9,0.4);ctx.closePath();ctx.fillStyle="#eafff0";ctx.fill();ctx.restore();}
+  ctx.restore();
+}
+function drawFish(){
+  ctx.save();ctx.translate(fish.x,fish.y);
+  const tt=Math.max(-0.5,Math.min(0.9,fish.vy/9));fish.tilt+=(tt-fish.tilt)*0.15;ctx.rotate(fish.tilt);
+  const wig=Math.sin(frames*0.35)*4;
+  ctx.fillStyle="#ff8f3e";ctx.beginPath();ctx.moveTo(-14,0);ctx.quadraticCurveTo(-26,-10+wig,-30,-12+wig);ctx.quadraticCurveTo(-24,0,-30,12+wig);ctx.quadraticCurveTo(-26,10+wig,-14,0);ctx.fill();
+  const g=ctx.createLinearGradient(0,-16,0,16);g.addColorStop(0,"#ffc46b");g.addColorStop(1,"#ff9430");
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,0,20,14,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#e97b1f";ctx.beginPath();ctx.moveTo(-4,-12);ctx.quadraticCurveTo(4,-24,12,-11);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(10,-4,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#222";ctx.beginPath();ctx.arc(11.5,-4,2.4,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#c9631a";ctx.lineWidth=2;ctx.lineCap="round";ctx.beginPath();ctx.arc(17,3,4,-0.6,1.1);ctx.stroke();
+  ctx.strokeStyle="rgba(220,120,40,0.5)";ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(-2,0,8,-0.8,0.8);ctx.stroke();ctx.beginPath();ctx.arc(-8,0,8,-0.8,0.8);ctx.stroke();
+  ctx.restore();
+}
+function drawBackground(){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#1c7fb8");g.addColorStop(0.55,"#0e5c8c");g.addColorStop(1,"#073a5e");
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.globalAlpha=0.07;ctx.fillStyle="#dff6ff";
+  for(let i=0;i<4;i++){const rx=((i*150+40-(frames*0.2))%(W+300)+W+300)%(W+300)-150;ctx.beginPath();ctx.moveTo(rx,0);ctx.lineTo(rx+60,0);ctx.lineTo(rx+160,H);ctx.lineTo(rx+60,H);ctx.fill();}
+  ctx.restore();
+  ctx.fillStyle="rgba(4, 40, 30, 0.55)";
+  for(const wd of bgWeeds){const sway=Math.sin(frames*0.02*wd.s+wd.x)*10;ctx.beginPath();ctx.moveTo(wd.x-wd.w/2,H);ctx.quadraticCurveTo(wd.x+sway,H-wd.h*0.6,wd.x+sway*1.4,H-wd.h);ctx.quadraticCurveTo(wd.x+sway+wd.w,H-wd.h*0.5,wd.x+wd.w/2,H);ctx.fill();}
+  ctx.fillStyle="rgba(200,230,255,0.15)";
+  for(let i=0;i<24;i++){const dx=((i*97-frames*(0.4+(i%3)*0.2))%(W+40)+W+40)%(W+40)-20,dy=(i*53+Math.sin(frames*0.01+i)*8+H)%H;ctx.fillRect(dx,dy,3,3);}
+}
+function spawnBubble(x,y,n){for(let i=0;i<n;i++)bubbles.push({x:x+(Math.random()-0.5)*8,y,r:1.5+Math.random()*3,v:0.6+Math.random()*1.2});}
+function spawnSparkle(x,y){for(let i=0;i<14;i++){const a=Math.random()*Math.PI*2,sp=1+Math.random()*3.5;particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:30+Math.random()*20,col:Math.random()<.5?"#7CFC9B":"#ffe08a"});}}
+function spawnCrash(x,y){for(let i=0;i<22;i++){const a=Math.random()*Math.PI*2,sp=1+Math.random()*4;particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:25+Math.random()*25,col:Math.random()<.5?"#bfe8ff":"#ffffff"});}}
+function updateFx(){bubbles=bubbles.filter(b=>{b.y-=b.v;b.x+=Math.sin(b.y*0.05)*0.3;return b.y>-10;});particles=particles.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.05;p.life--;return p.life>0;});}
+function drawFx(){ctx.strokeStyle="rgba(220,245,255,0.55)";ctx.lineWidth=1;for(const b of bubbles){ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.stroke();}for(const p of particles){ctx.globalAlpha=Math.min(1,p.life/30);ctx.fillStyle=p.col;ctx.fillRect(p.x-2,p.y-2,4,4);}ctx.globalAlpha=1;}
+function newPipe(x){const margin=70,gapY=margin+Math.random()*(H-GAP-margin*2);const p={x,x0:x,gapY,passed:false,bin:null};if(Math.random()<BIN_CHANCE)p.bin={x:x+PIPE_W/2,y:gapY+GAP/2,px:x,taken:false};return p;}
+function addScore(n){score+=n;scoreEl.textContent=score;speed=Math.min(SPEED_MAX,SPEED_START+score*0.05);}
+function circleRect(cx,cy,cr,rx,ry,rw,rh){const nx=Math.max(rx,Math.min(cx,rx+rw)),ny=Math.max(ry,Math.min(cy,ry+rh)),dx=cx-nx,dy=cy-ny;return dx*dx+dy*dy<cr*cr;}
+function resetGame(){fish.y=H/2;fish.vy=0;fish.tilt=0;pipes=[];for(let i=0;i<3;i++)pipes.push(newPipe(W+120+i*SPACING));bubbles=[];particles=[];score=0;recycled=0;speed=SPEED_START;frames=0;scoreEl.textContent=0;recEl.textContent=0;}
+function startGame(){resetGame();state="play";overlay.classList.add("hidden");}
+function die(){if(state!=="play")return;state="dead";spawnCrash(fish.x,fish.y);if(score>best){best=score;localStorage.setItem("flappyFishBest",best);bestEl.textContent=best;}setTimeout(()=>{ovTitle.textContent="💀 Smeti so te ujele!";ovText.innerHTML="Vsako leto v ocean pristane na milijone ton plastike.<br>Zmanjšaj, ponovno uporabi, recikliraj — in poskusi znova!";ovScore.textContent=`Točke: ${score}   ·   ♻️ Reciklirano: ${recycled}   ·   Rekord: ${best}`;startBtn.textContent="Plavaj znova";overlay.classList.remove("hidden");},650);}
+function flap(){if(state==="play"){fish.vy=FLAP;spawnBubble(fish.x-18,fish.y,3);}}
+startBtn.addEventListener("click",startGame);
+canvas.addEventListener("pointerdown",()=>{if(state==="play")flap();else if(state==="menu")startGame();});
+window.addEventListener("keydown",e=>{if(e.code==="Space"||e.code==="ArrowUp"){e.preventDefault();if(state==="play")flap();else if(!overlay.classList.contains("hidden"))startGame();}});
+function update(){
+  frames++;
+  if(state!=="play"){if(state==="menu")fish.y=H/2+Math.sin(frames*0.05)*14;else{fish.vy+=GRAVITY*0.6;fish.y=Math.min(H-20,fish.y+fish.vy);}if(frames%14===0)spawnBubble(fish.x-18,fish.y,1);updateFx();return;}
+  fish.vy+=GRAVITY;fish.y+=fish.vy;if(frames%9===0)spawnBubble(fish.x-18,fish.y,1);
+  for(const p of pipes){p.x-=speed;if(p.bin)p.bin.x-=speed;if(!p.passed&&p.x+PIPE_W<fish.x-fish.r){p.passed=true;addScore(1);}}
+  if(pipes[0]&&pipes[0].x<-PIPE_W-20){const lastX=pipes[pipes.length-1].x;pipes.shift();pipes.push(newPipe(lastX+SPACING));}
+  for(const p of pipes){const b=p.bin;if(b&&!b.taken){const dx=fish.x-b.x,dy=fish.y-b.y;if(dx*dx+dy*dy<Math.pow(fish.r+16,2)){b.taken=true;recycled++;recEl.textContent=recycled;addScore(3);spawnSparkle(b.x,b.y);}}}
+  if(fish.y+fish.r>=H||fish.y-fish.r<=0){fish.y=Math.max(fish.r,Math.min(H-fish.r,fish.y));die();}
+  else{for(const p of pipes){if(circleRect(fish.x,fish.y,fish.r,p.x,0,PIPE_W,p.gapY)||circleRect(fish.x,fish.y,fish.r,p.x,p.gapY+GAP,PIPE_W,H-p.gapY-GAP)){die();break;}}}
+  updateFx();
+}
+function render(){
+  drawBackground();
+  for(const p of pipes){drawTrashColumn(p,true);drawTrashColumn(p,false);}
+  for(const p of pipes)if(p.bin)drawBin(p.bin);
+  drawFx();drawFish();
+  if(state==="play"&&score===0&&frames<160&&frames%60<35){ctx.fillStyle="rgba(255,255,255,0.85)";ctx.font="bold 20px 'Segoe UI', Arial";ctx.textAlign="center";ctx.fillText("Klikni / preslednica = plavanje!",W/2,H/2-70);}
+}
+function loop(){update();render();requestAnimationFrame(loop);}
+loop();
+</script>
     <!-- ============ VIDEO (Dijak A + Dijak B) ============ -->
     <section id="video" class="section section-video">
       <h2>Predstavitvena videa</h2>
